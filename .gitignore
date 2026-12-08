@@ -16,3 +16,15 @@ node_modules/
 dist/
 build/
 *.log
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+
+# Expo / React Native
+.expo/
+expo-env.d.ts
+ios/
+android/

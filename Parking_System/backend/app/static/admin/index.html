@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parking Admin</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #fff; --ink: #1c2330; --muted: #677086; --line: #e1e4ea;
+    --free: #2f9e5b; --free-bg: #e5f5eb; --booked: #c98a0c; --booked-bg: #fdf2d8;
+    --occ: #d0453b; --occ-bg: #fbe4e2; --off: #8a91a0; --off-bg: #eceef2; --accent: #2b5fd9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1b2029; --ink: #e8ebf1; --muted: #98a1b3; --line: #2c3340;
+      --free-bg: #173322; --booked-bg: #3a2d10; --occ-bg: #3d1c1a; --off-bg: #262b35; --accent: #6d95ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; }
+  main { padding: 20px; max-width: 1200px; margin: 0 auto; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  input, select, button { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.secondary { background: transparent; color: var(--ink); border-color: var(--line); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .count { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .count b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .count span { color: var(--muted); }
+  .count.AVAILABLE b { color: var(--free); } .count.BOOKED b { color: var(--booked); } .count.OCCUPIED b { color: var(--occ); }
+  .floor h3 { margin: 0 0 4px; font-size: 15px; }
+  .floor .meta { color: var(--muted); margin-bottom: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .spot { border-radius: 8px; padding: 8px; border: 1px solid transparent; min-height: 62px; position: relative; }
+  .spot .code { font-weight: 600; }
+  .spot .info { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spot .tag { position: absolute; top: 6px; right: 6px; font-size: 10px; color: var(--muted); }
+  .spot.AVAILABLE { background: var(--free-bg); border-color: color-mix(in srgb, var(--free) 35%, transparent); }
+  .spot.BOOKED { background: var(--booked-bg); border-color: var(--booked); }
+  .spot.OCCUPIED { background: var(--occ-bg); border-color: var(--occ); }
+  .spot.INACTIVE { background: var(--off-bg); opacity: .7; }
+  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 13px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  #gate-result { margin-top: 10px; padding: 10px 12px; border-radius: 6px; display: none; }
+  #gate-result.ok { display: block; background: var(--free-bg); }
+  #gate-result.err { display: block; background: var(--occ-bg); }
+  #login { max-width: 360px; margin: 10vh auto; }
+  #login input { width: 100%; margin-bottom: 10px; }
+  .muted { color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<section id="login" class="card" hidden>
+  <h2 style="margin-top:0">Parking Admin</h2>
+  <form id="login-form">
+    <input id="plate" placeholder="Admin plate" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button style="width:100%">Sign in</button>
+    <p id="login-error" class="muted"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>Parking Admin</h1>
+    <select id="lot"></select>
+    <label class="muted">Booked within
+      <select id="window">
+        <option value="30">30 min</option><option value="60" selected>1 hour</option>
+        <option value="180">3 hours</option><option value="1440">24 hours</option>
+      </select>
+    </label>
+    <span id="updated" class="muted"></span>
+    <button class="secondary" id="logout">Sign out</button>
+  </header>
+  <main>
+    <div class="card">
+      <form id="gate" class="row">
+        <strong>Gate</strong>
+        <input id="gate-plate" placeholder="License plate" required style="text-transform:uppercase">
+        <button name="action" value="checkin">Check in</button>
+        <button name="action" value="checkout" class="secondary">Check out</button>
+      </form>
+      <div id="gate-result"></div>
+    </div>
+    <div id="counts" class="counts"></div>
+    <div class="legend" style="margin-bottom:12px">
+      <span><i style="background:var(--free)"></i>Available</span>
+      <span><i style="background:var(--booked)"></i>Booked</span>
+      <span><i style="background:var(--occ)"></i>Occupied</span>
+      <span><i style="background:var(--off)"></i>Inactive</span>
+    </div>
+    <div id="floors"></div>
+  </main>
+</div>
+
+<script>
+const API = "/api";
+const $ = (id) => document.getElementById(id);
+let token = null;
+try { token = localStorage.getItem("parking_admin_token"); } catch {}
+let timer = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+  });
+  if (res.status === 401) { logout(); throw new Error("Session expired"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail));
+  return body;
+}
+
+const fmtTime = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+const fmtMoney = (c) => "$" + ((c || 0) / 100).toFixed(2);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function showLogin() { $("app").hidden = true; $("login").hidden = false; clearInterval(timer); }
+function logout() { token = null; try { localStorage.removeItem("parking_admin_token"); } catch {} showLogin(); }
+
+$("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("login-error").textContent = "";
+  try {
+    const { access_token } = await api("/auth/login", {
+      method: "POST", body: JSON.stringify({ plate: $("plate").value, password: $("password").value }),
+    });
+    token = access_token;
+    try { localStorage.setItem("parking_admin_token", token); } catch {}
+    await start();
+  } catch (err) { $("login-error").textContent = err.message; }
+});
+$("logout").addEventListener("click", logout);
+
+async function start() {
+  try {
+    const lots = await api("/admin/lots");
+    $("lot").innerHTML = lots.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("");
+    let saved = null; try { saved = localStorage.getItem("parking_admin_lot"); } catch {}
+    if (saved && lots.some((l) => String(l.id) === saved)) $("lot").value = saved;
+  } catch (err) {
+    if (err.message.includes("Admin")) { $("login-error").textContent = "That account is not an admin."; logout(); return; }
+    throw err;
+  }
+  $("login").hidden = true; $("app").hidden = false;
+  await refresh();
+  clearInterval(timer);
+  timer = setInterval(refresh, 5000);
+}
+
+$("lot").addEventListener("change", () => { try { localStorage.setItem("parking_admin_lot", $("lot").value); } catch {} refresh(); });
+$("window").addEventListener("change", refresh);
+
+async function refresh() {
+  if (!$("lot").value) return;
+  let s;
+  try { s = await api(`/admin/lots/${$("lot").value}/status?window_minutes=${$("window").value}`); }
+  catch (err) { $("updated").textContent = "Update failed: " + err.message; return; }
+  $("updated").textContent = "Updated " + fmtTime(s.as_of);
+  const c = s.counts;
+  $("counts").innerHTML = [["TOTAL", "Total"], ["AVAILABLE", "Available"], ["BOOKED", "Booked"], ["OCCUPIED", "Occupied"]]
+    .map(([k, label]) => `<div class="count ${k}"><b>${c[k] ?? 0}</b><span>${label}</span></div>`).join("");
+  $("floors").innerHTML = s.floors.map((f) => `
+    <div class="card floor">
+      <h3>${esc(f.floor.name)} <span class="muted">(level ${f.floor.level})</span></h3>
+      <div class="meta">${f.counts.AVAILABLE} available · ${f.counts.BOOKED} booked · ${f.counts.OCCUPIED} occupied · ${f.counts.TOTAL} total</div>
+      <div class="grid">${f.spots.map(spotHtml).join("")}</div>
+    </div>`).join("");
+}
+
+function spotHtml(sp) {
+  const size = { SMALL: "S", MEDIUM: "M", LARGE: "L" }[sp.size] + (sp.has_charger ? " ⚡" : "");
+  let info = "", title = `${sp.code} · ${sp.size}${sp.has_charger ? " · EV charger" : ""} · ${sp.status}`;
+  if (sp.status === "OCCUPIED" || sp.status === "BOOKED") {
+    info = `${esc(sp.plate)}<br>${fmtTime(sp.since)}–${fmtTime(sp.until)}`;
+    title += `\n${sp.plate}: ${new Date(sp.since).toLocaleString()} → ${new Date(sp.until).toLocaleString()}`;
+  } else if (sp.next_reservation_at) {
+    info = `next ${fmtTime(sp.next_reservation_at)}`;
+    title += `\nNext booking ${new Date(sp.next_reservation_at).toLocaleString()}`;
+  }
+  return `<div class="spot ${sp.status}" title="${esc(title)}">
+    <span class="tag">${size}</span><div class="code">${esc(sp.code)}</div><div class="info">${info}</div></div>`;
+}
+
+$("gate").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const action = e.submitter?.value || "checkin";
+  const plate = $("gate-plate").value;
+  const out = $("gate-result");
+  try {
+    const body = action === "checkin" ? { plate, lot_id: Number($("lot").value) } : { plate };
+    const r = await api(`/admin/${action}`, { method: "POST", body: JSON.stringify(body) });
+    const fee = r.session.fee_cents != null ? ` · Fee ${fmtMoney(r.session.fee_cents)}` : "";
+    out.className = "ok";
+    out.textContent = `${r.plate}: ${r.message} (${r.floor_name}, ${r.lot_name})${fee}`;
+    $("gate-plate").value = "";
+    refresh();
+  } catch (err) { out.className = "err"; out.textContent = err.message; }
+});
+
+token ? start().catch(() => showLogin()) : showLogin();
+</script>
+</body>
+</html>

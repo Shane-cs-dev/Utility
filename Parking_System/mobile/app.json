@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Parking",
+    "slug": "parking-mobile",
+    "scheme": "parking",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.example.parking" },
+    "android": { "package": "com.example.parking" },
+    "plugins": ["expo-router", "expo-secure-store"]
+  }
+}
